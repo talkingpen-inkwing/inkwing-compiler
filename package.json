@@ -1,0 +1,22 @@
+{
+  "name": "@inkwing/compiler",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18.0" },
+  "exports": {
+    ".": "./dist/index.js",
+    "./encoder": "./dist/encoder.js",
+    "./isa-fragment": "./dist/isa-fragment.js",
+    "./isa-intrinsics": "./dist/isa-intrinsics.js"
+  },
+  "bin": { "s9c": "./scripts/s9c.mjs" },
+  "files": ["dist/", "scripts/s9c.mjs"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "prepack": "npm run build",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": { "typescript": "5.9.3" }
+}
