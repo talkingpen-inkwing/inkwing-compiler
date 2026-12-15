@@ -1,0 +1,38 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npm run check
+
+      - name: Test package and clean install
+        run: npm test
+
+      - name: Verify release tag matches package version
+        run: node --input-type=module -e "import pkg from './package.json' with {type:'json'}; if (process.env.GITHUB_REF_NAME !== 'v' + pkg.version) throw new Error('release tag must be v' + pkg.version)"
+
+      - name: Publish package
+        run: npm publish --access public

@@ -13,39 +13,7 @@ export type Instruction = {at: Loc} & (
 );
 export type FunctionIR = {definition:FunctionDef; instructions:Instruction[]; localWords:number; maxExpressionWords:number; stackWords:number|null;minimumStackWords:number};
 export type ModuleIR = {functions:FunctionIR[]; entry:'main'; stackWords:number|null; minimumStackWords:number; optimization:'O0'};
-
-// C1 has no references to locals or escaping closures. A binding in an
-// explicit block can share its stack slots with later sibling blocks.
-export function localFrame(definition: FunctionDef, compact = false) {
-  let cursor = 0, words = 0;
-  const offsets = new Map<number, number>();
-  const allocate = (binding: Binding) => {
-    offsets.set(binding.id, cursor);
-    cursor += width(binding.type);
-    words = Math.max(words, cursor);
-  };
-  function scoped(statement: Stmt): void {
-    const parent = cursor;
-    visit(statement);
-    cursor = parent;
-  }
-  function visit(statement: Stmt): void {
-    if (statement.kind === 'block') {
-      const parent = cursor;
-      statement.body.forEach(visit);
-      cursor = parent;
-    } else if (statement.kind === 'declare') allocate(statement.binding!);
-    else if (statement.kind === 'if') {
-      scoped(statement.yes);
-      if (statement.no) scoped(statement.no);
-    } else if (statement.kind === 'while') scoped(statement.body);
-  }
-  if (compact) visit(definition.body);
-  else definition.bindings.filter(binding => !binding.parameter).forEach(allocate);
-  return { words, offsets };
-}
-
-export function lower(program: Program,options:{trace?:{hook:string;files:readonly string[]};entryInitFunctions?:readonly string[];compactLocals?:boolean}={}): ModuleIR {
+export function lower(program: Program,options:{trace?:{hook:string;files:readonly string[]};entryInitFunctions?:readonly string[]}={}): ModuleIR {
   const signatures=new Map([...program.functions,...(program.natives??[])].map(f=>[f.name,f]));
   const hook=options.trace?signatures.get(options.trace.hook):undefined;
   if(options.trace&&(!hook||hook.ret!=='u16'||hook.params.map(p=>p.type).join()!=='u16,u32,u32'))throw new Error('trace hook must have (u16,u32,u32):u16 signature');
@@ -98,7 +66,7 @@ export function lower(program: Program,options:{trace?:{hook:string;files:readon
       }
     }
     trace({file:definition.file??program.file,line:definition.line,column:definition.column,offset:definition.offset},0xc100);stmt(definition.body);
-    return {definition,instructions,localWords:localFrame(definition,options.compactLocals).words,maxExpressionWords:0,stackWords:0 as number|null,minimumStackWords:0};
+    return {definition,instructions,localWords:definition.bindings.filter(b=>!b.parameter).reduce((n,b)=>n+width(b.type),0),maxExpressionWords:0,stackWords:0 as number|null,minimumStackWords:0};
   });
   const callPeaks=new Map<string,{name:string; depth:number}[]>();
   for (const fn of functions) {

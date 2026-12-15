@@ -1,7 +1,7 @@
 // Stackless C1 fragment lowering for the v62 lab's fixed PRAM slot.
 // This is a host compiler, not a replacement for the guest's upload validator.
-import { Assembler, enc } from './encoder.ts';
-import type { Alu, Logic, Reg } from './encoder.ts';
+import { Assembler, enc } from '@inkwing/engine/compiler/encoder.js';
+import type { Alu, Logic, Reg } from '@inkwing/engine/compiler/encoder.js';
 import { check, CompileError, parse } from './frontend.ts';
 import type { Expr, Loc } from './frontend.ts';
 import { intrinsics, operands, s9ke } from './isa-intrinsics.ts';

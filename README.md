@@ -1,17 +1,60 @@
-# inkwing-compiler
+# @inkwing/compiler
 
-独立的 S9KE 交叉编译器。实现用 TypeScript；输入是用于固件的受限 TS（例如 `u16`、`u32`、`bool` 和静态具名导入）。不依赖板仓、VM、原厂 ROM 或固件库。
+Board-independent compiler for Inkwing's restricted TypeScript subset. It accepts scalar `bool`, `u16`, and `u32` programs with static named imports and emits an S9KE program section plus linker/debug metadata.
 
-- `@inkwing/compiler` 提供 `compile`、`compileModules`、诊断与参考求值器；编译库由调用者提供源码、模块解析和目标布局，可供 Node 与浏览器共用。
-- 编译结果包含程序字节、重定位、符号、源码映射和栈布局。`program.bin` 是程序段；启动头、SPI 镜像、资源布局和构建清单由平台打包器生成。
-- `@inkwing/compiler/encoder` 和两个 ISA 子路径为平台原生绑定及指令实验提供编码接口。固件应用依赖目标固件源码库，宿主构建工具才调用编译器。
+The package exposes parsing, checking, IR lowering, module linking, relocation, source maps, and a source-level reference evaluator. Instruction encoding is provided by the exact runtime dependency `@inkwing/engine@0.1.0`; the compiler does not carry a second encoder implementation.
+
+## Install
+
+Node.js 22.18 or newer is required.
+
+```sh
+npm install @inkwing/compiler
+```
+
+## Package API
+
+```js
+import { writeFile } from 'node:fs/promises';
+import { compile } from '@inkwing/compiler';
+
+const artifact = compile('function main():u16 { return 42; }', {
+  file: 'main.ts',
+});
+
+await writeFile('program.bin', artifact.bytes);
+console.log(artifact.report, artifact.symbols, artifact.sourceMap);
+```
+
+`compileModules` accepts a caller-owned module loader for relative modules and explicitly supplied source packages. The package never reads host packages or target firmware implicitly. `@inkwing/compiler/encoder` is a compatibility re-export of the engine encoder; new consumers may import `@inkwing/engine/compiler/encoder.js` directly.
+
+## CLI
+
+```sh
+npx s9c src/main.ts --out build/main
+```
+
+The output directory contains:
+
+- `program.bin`: little-endian program-section bytes generated from the user's source.
+- `program.s9obj`: linked words, relocations, and symbols.
+- `ir.json`, `symbols.json`, and `source-map.json`: compiler/debug metadata.
+- `memory-map.json` and `build-report.json`: layout, hashes, module inputs, and reproducibility metadata.
+
+These files are compiler outputs, not a bootable image. Startup headers, board memory policy, resources, firmware assembly, and image packing belong to a platform tool. The compiler tarball contains no VM, ROM, firmware, board definition, or prebuilt program binary. Its broader `@inkwing/engine` dependency remains a separate package; compiler code imports only the encoder subpath.
+
+## Release provenance and differences
+
+The compiler implementation is aligned with the reviewed compiler sources on public Inkwing Core `main` at commit `f9cddcc10e9a1e280a44de79ce9244ab83b2a42a`. The standalone package adds only the package entry point, CLI, release metadata, and package-boundary tests.
+
+Two experimental behaviors from the earlier standalone snapshot are intentionally not released: block-local stack-slot compaction and stack layouts above RAM word `0x0fff`. Omitting them keeps code generation and layout validation identical to the public Core compiler. Core's VM adapter and VM differential suite are also outside this package; release verification instead covers the reviewed fixed encoder vectors, source-level compiler tests, and a clean tarball install that compiles through both the API and CLI.
+
+## Development and release checks
 
 ```sh
 npm ci
 npm run check
 npm test
-npm run build
-node scripts/s9c.mjs examples/c1/addresses.ts --out build/addresses
 ```
 
-基线取自同级内部仓 `inkwing-mmc-v2` 的 `internal-s35-s37-baseline`（`7923d9438eccc302500fa51005bcccf79040d283`），保留该版编译器的局部栈槽复用和高地址栈选项。VM 差分入口仍由原工程保留。现有平台和 S35–S37 构建尚未切换到本包。
+`npm test` builds the package, runs compiler regressions, creates an npm tarball in a temporary directory, rejects out-of-scope release files, installs the tarball into a clean project, and exercises the installed API and CLI. Generated tarballs and binaries are never written to tracked paths.

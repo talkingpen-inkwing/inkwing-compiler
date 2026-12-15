@@ -1,6 +1,6 @@
 // Named, exact instruction encodings for the ISA lab's TypeScript source.
-import { enc } from './encoder.ts';
-import type { Reg } from './encoder.ts';
+import { enc } from '@inkwing/engine/compiler/encoder.js';
+import type { Reg } from '@inkwing/engine/compiler/encoder.js';
 
 export const [X0, X1, R0, R1, Y0, Y1, MR0, MR1] = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 export const [IX0, IX1, IY0, IY1] = ['IX0', 'IX1', 'IY0', 'IY1'] as const;

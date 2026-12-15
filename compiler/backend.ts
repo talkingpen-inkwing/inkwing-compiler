@@ -1,8 +1,8 @@
-import {Assembler, enc, littleEndian} from './encoder.ts';
-import type {Condition, Reg} from './encoder.ts';
+import {Assembler, enc, littleEndian} from '@inkwing/engine/compiler/encoder.js';
+import type {Condition, Reg} from '@inkwing/engine/compiler/encoder.js';
 import {check, parse, width,CompileError} from './frontend.ts';
 import type {Binding, Program, Scalar,NativeSignature} from './frontend.ts';
-import {localFrame,lower} from './ir.ts';
+import {lower} from './ir.ts';
 import type {ModuleIR} from './ir.ts';
 export type Layout = {programBaseWord:number; stackBaseWord:number; stackLimitWord:number; signatureBaseWord:number};
 export const defaultLayout:Layout={programBaseWord:0x4000,stackBaseWord:0x100,stackLimitWord:0x700,signatureBaseWord:0x800};
@@ -18,7 +18,7 @@ export type NativeFunction = NativeSignature & {abi:'c1-far-le16';words:readonly
   /** Optional linker annotation owned by the fixed-board ROM adapter. */
   ramBankGuardOffsets?:readonly number[]};
 export type TraceOptions={hook:string;files:readonly string[]};
-export type CompileOptions={file?:string; layout?:Partial<Layout>;nativeFunctions?:NativeFunction[];codeRegion?:'pram'|'spi';allowUnboundedNativeFunctions?:boolean;trace?:TraceOptions;entryInitFunctions?:readonly string[];compactLocals?:boolean;allowHighStack?:boolean};
+export type CompileOptions={file?:string; layout?:Partial<Layout>;nativeFunctions?:NativeFunction[];codeRegion?:'pram'|'spi';allowUnboundedNativeFunctions?:boolean;trace?:TraceOptions;entryInitFunctions?:readonly string[]};
 export function compile(source:string,options:CompileOptions={}):Artifact {
   const program=parse(source,options.file);
   if(program.imports?.length)throw new CompileError(program.file,program.imports[0],'static imports require the module linker');
@@ -29,13 +29,12 @@ export function compileProgram(input:Program,options:CompileOptions={}):Artifact
   for(const n of natives) if(n.abi!=='c1-far-le16' || !/^[A-Za-z_][A-Za-z_0-9]*$/.test(n.name) || n.name==='main'
     || (n.stackWords===null?!options.allowUnboundedNativeFunctions:!Number.isInteger(n.stackWords)||n.stackWords<2) || !n.words.length || !['bool','u16','u32'].includes(n.ret)
     || n.params.some(p=>!['bool','u16','u32'].includes(p.type))) throw new Error(`invalid trusted native descriptor ${n.name}`);
-  const program=check(input,natives), ir=lower(program,{trace:options.trace,entryInitFunctions:options.entryInitFunctions,compactLocals:options.compactLocals}), layout={...defaultLayout,...options.layout};
+  const program=check(input,natives), ir=lower(program,{trace:options.trace,entryInitFunctions:options.entryInitFunctions}), layout={...defaultLayout,...options.layout};
   for (const [key,value] of Object.entries(layout)) if (!Number.isInteger(value)) throw new Error(`layout ${key} must be an integer word address`);
   const region=options.codeRegion??'pram',regionStart=region==='spi'?0x400000:0x4000,regionLimit=region==='spi'?0x800000:0x8000;
   if(!['pram','spi'].includes(region)||layout.programBaseWord<regionStart||layout.programBaseWord>=regionLimit)throw new Error(`code must reside in ${region} program words ${regionStart.toString(16)}..${(regionLimit-1).toString(16)}`);
-  const stackCeiling=options.allowHighStack?0x4000:0x1000;
-  if (layout.stackBaseWord<0x100 || layout.stackLimitWord>=stackCeiling || layout.stackBaseWord>=layout.stackLimitWord)
-    throw new Error(`C1 stack must be a nonempty range within RAM words 0x0100..0x${(stackCeiling-1).toString(16)}`);
+  if (layout.stackBaseWord<0x100 || layout.stackLimitWord>=0x1000 || layout.stackBaseWord>=layout.stackLimitWord)
+    throw new Error('C1 stack must be a nonempty range within RAM words 0x0100..0x0fff');
   if (layout.signatureBaseWord<0x10 || layout.signatureBaseWord+3>0x1000) throw new Error('C1 signature must reside below RAM word 0x1000');
   if (layout.signatureBaseWord<layout.stackLimitWord+1 && layout.signatureBaseWord+3>layout.stackBaseWord-1) throw new Error('signature overlaps stack or fixture guards');
   if (ir.minimumStackWords>layout.stackLimitWord-layout.stackBaseWord) throw new Error(`${ir.stackWords===null?'minimum stack requirement':'stack bound'} ${ir.minimumStackWords} words exceeds reserved range`);
@@ -56,12 +55,11 @@ export function compileProgram(input:Program,options:CompileOptions={}):Artifact
   imm(2,0xc100); imm(0,layout.signatureBaseWord+2); a.emit(enc.ioWrite(2,0),enc.store(2));
   a.label('_halt'); a.emit(enc.jmp(0,0)); // explicit fixture halt loop; VM observes a breakpoint here
   for (const fn of ir.functions) {
-    const def=fn.definition, offsets=localFrame(def,options.compactLocals).offsets;
-    const local=fn.localWords; let parameter=0;
+    const def=fn.definition, offsets=new Map<number,number>(); let local=0, parameter=0;
     const params=def.bindings.filter(b=>b.parameter), parameterWords=params.reduce((n,b)=>n+width(b.type),0);
     for (const b of def.bindings) {
-      const offset=b.parameter ? parameter-parameterWords-3 : offsets.get(b.id)!;
-      offsets.set(b.id,offset); if (b.parameter) parameter+=width(b.type);
+      const offset=b.parameter ? parameter-parameterWords-3 : local;
+      offsets.set(b.id,offset); if (b.parameter) parameter+=width(b.type); else local+=width(b.type);
       variables.push({function:def.name,name:b.name,type:b.type,frameOffsetWords:offset});
     }
     // Frame: params, return.low, return.high, saved Ix1; Ix1 points just after saved Ix1.
