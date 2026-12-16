@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Board-independent compiler for the Inkwing TypeScript subset",
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/talkingpen-inkwing/inkwing-compiler.git" },
   "type": "module",
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org" },
   "engines": { "node": ">=22.18.0" },

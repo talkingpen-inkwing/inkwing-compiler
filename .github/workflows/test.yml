@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -30,3 +32,12 @@ jobs:
 
       - name: Test package and clean install
         run: npm test
+      - name: Pack the verified version
+        run: |
+          mkdir -p release
+          npm pack --ignore-scripts --pack-destination release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiler-npm
+          path: release/*.tgz
+          if-no-files-found: error

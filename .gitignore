@@ -1,3 +1,11 @@
 node_modules/
 dist/
 build/
+/release/
+/local-assets/
+/dumps/
+/captures/
+*.rom
+*.bin
+*.chp
+*.tgz
