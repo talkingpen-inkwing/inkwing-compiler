@@ -27,6 +27,29 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
+      - name: Resolve the release version and npm tag
+        id: release
+        run: |
+          node --input-type=module <<'JS'
+          import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
+          const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
+          const tag = process.env.GITHUB_REF_NAME;
+          const base = 'v' + manifest.version;
+          const previewPrefix = base + '-preview.';
+          const isPreview = tag.startsWith(previewPrefix) &&
+            /^(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))*$/.test(tag.slice(previewPrefix.length));
+          if (tag !== base && !isPreview) throw new Error('Git tag must match the package version or a numbered preview');
+          if (isPreview) {
+            for (const path of ['package.json', 'package-lock.json']) {
+              const metadata = JSON.parse(readFileSync(path, 'utf8'));
+              metadata.version = tag.slice(1);
+              if (path === 'package-lock.json') metadata.packages[''].version = metadata.version;
+              writeFileSync(path, JSON.stringify(metadata, null, 2) + '\n');
+            }
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, 'dist_tag=' + (isPreview ? 'preview' : 'latest') + '\n');
+          JS
+
       - name: Install dependencies
         run: npm ci
 
@@ -36,11 +59,10 @@ jobs:
       - name: Test package and clean install
         run: npm test
 
-      - name: Verify release tag matches package version
-        run: node --input-type=module -e "import pkg from './package.json' with {type:'json'}; if (process.env.GITHUB_REF_NAME !== 'v' + pkg.version) throw new Error('release tag must be v' + pkg.version)"
-
       - name: Publish the verified package
+        env:
+          DIST_TAG: ${{ steps.release.outputs.dist_tag }}
         run: |
           mkdir -p release
           archive="$(npm pack --ignore-scripts --silent --pack-destination release)"
-          npm publish "./release/$archive" --access public
+          npm publish "./release/$archive" --access public --tag "$DIST_TAG"
