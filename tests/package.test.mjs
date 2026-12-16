@@ -32,7 +32,18 @@ test('the npm tarball is board-free and works from a clean install', async () =>
       import assert from 'node:assert/strict';
       import { compile } from '@inkwing/compiler';
       import { enc } from '@inkwing/compiler/encoder';
+      import { compile as backendCompile, compileProgram } from '@inkwing/compiler/backend';
+      import { check, parse } from '@inkwing/compiler/frontend';
+      import { lower } from '@inkwing/compiler/ir';
+      import { compileModules } from '@inkwing/compiler/modules';
+      import { evaluate } from '@inkwing/compiler/reference';
       const artifact = compile('function main():u16{return 42;}');
+      const program = check(parse('function main():u16{return 42;}'));
+      assert.equal(compile, backendCompile);
+      assert.deepEqual(compileProgram(program).bytes, artifact.bytes);
+      assert.equal(lower(program).entry, 'main');
+      assert.equal(typeof compileModules, 'function');
+      assert.equal(Number(evaluate(program)), 42);
       assert.ok(artifact.bytes instanceof Uint8Array);
       assert.ok(artifact.bytes.length > 0);
       assert.deepEqual(enc.imm(2, 42), [0xda2a, 0xc200]);

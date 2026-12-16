@@ -1,6 +1,6 @@
 {
   "name": "@inkwing/compiler",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Board-independent compiler for the Inkwing TypeScript subset",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/talkingpen-inkwing/inkwing-compiler.git" },
@@ -10,7 +10,12 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
+    "./backend": "./dist/backend.js",
     "./encoder": "./dist/encoder.js",
+    "./frontend": "./dist/frontend.js",
+    "./ir": "./dist/ir.js",
+    "./modules": "./dist/modules.js",
+    "./reference": "./dist/reference.js",
     "./isa-fragment": "./dist/isa-fragment.js",
     "./isa-intrinsics": "./dist/isa-intrinsics.js"
   },
